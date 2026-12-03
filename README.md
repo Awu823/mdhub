@@ -85,6 +85,66 @@ bin\mdhub.bat docx in.md --mermaid on --syntax-highlighting pygments
 bin\mdhub.bat docx in.md --mermaid off
 ```
 
+### docx 模板（`-t` / `--template`）
+
+`docx` 子命令通过 `.docx` 企业模板控制输出样式。模板在转换中参与**三个阶段**，作用各不相同：
+
+#### 模板在流水线中的角色
+
+| 阶段 | 模板如何被使用 | 说明 |
+|---|---|---|
+| **① pandoc 渲染** | `--reference-doc=template.docx` | pandoc 读取模板里的**样式定义**（字体、字号、段落间距、表格样式、列表编号格式等），把 MD 正文渲染成中间文件 `_content.docx`（只有正文，没有封面/页眉/页脚） |
+| **② 合并输出** | 复制模板 → 填入封面 → 注入正文 | 输出文件是模板的完整拷贝；封面表格的值单元格（Document Name / Associated Docs / Type / Location / History）被自动填入；正文节点从模板第一个 `Heading1` 之后整体删除，再插入 pandoc 渲染的正文 |
+| **③ 样式/编号注入** | 直接改 zip 里的 `word/styles.xml` 和 `word/numbering.xml` | 追加模板缺少的 `BlockText`（引用块）和 `VerbatimChar`（行内代码等宽）两个样式，以及 H1/H2/H3 的多级编号定义（1. / 1.1 / 1.1.1） |
+
+#### 指定模板
+
+```bat
+:: 默认：config/mkit.json 的 docx.template 字段（通常是 templates\template.docx）
+bin\mdhub.bat docx in.md
+
+:: 指定另一个模板（绝对/相对路径）
+bin\mdhub.bat docx in.md -t my-other-template.docx
+bin\mdhub.bat docx in.md -t "C:\path\to\template.docx"
+
+:: 裸文件名：自动去 templates/ 下找
+bin\mdhub.bat docx in.md -t template.docx      :: → templates/template.docx
+bin\mdhub.bat docx in.md -t my-template.docx   :: → templates/my-template.docx
+
+:: 也可在 config/mkit.json 里固化
+:: { "docx": { "template": "my-template.docx" } }
+```
+
+路径解析顺序（`_resolve_template`）：
+1. 给定路径存在 → 直接用
+2. `templates/<给定名>` 存在 → 用
+3. 裸文件名（无 `/` 或 `\`）兜底 → `templates/template.docx`
+4. 都不存在 → 报错，列出所有已尝试路径
+
+#### 模板需要包含什么
+
+模板是**带示例正文**的企业 docx，mdhub 只取它的：
+- **封面表格**（表0 Document Information、表1 Document History）— 值单元格坐标可配，结构需固定
+- **页眉/页脚/目录** — 原样保留到输出
+- **样式定义**（Heading 1/2/3、Table、Bullet 等）— pandoc 按样式名匹配套用
+- **编号定义**（`word/numbering.xml`）— 列表的 `●` `o` `▪` 层级
+
+示例正文在合并阶段被整体删除，不会出现在输出里。  
+如果模板里**没有**示例正文（已脱敏的 `template-sanitized.docx`），合并阶段找不到 `Heading1` 会报断言失败——请先用 `sanitize` 重新生成，或确认模板含至少一个 `Heading1` 段落。
+
+#### 封面单元格坐标（可配）
+
+| 封面字段 | 默认坐标（表,行,列，均 0 基） | CLI | config 字段 |
+|---|---|---|---|
+| Document Name | `[0, 0, 1]` | `--cover-name 0,0,1` | `cover_name` |
+| Associated Documents | `[0, 3, 1]` | `--cover-assoc 0,3,1` | `cover_assoc` |
+| Document Type | `[0, 1, 1]` | `--cover-type 0,1,1` | `cover_type` |
+| Document Location | `[0, 2, 1]` | `--cover-loc 0,2,1` | `cover_loc` |
+| History（版本/变更） | `[1, 2, 1]` | `--cover-hist 1,2,1` | `cover_hist` |
+
+> 换模板后若封面结构不同，用 `--cover-*` 或 `config/mkit.json` 的 `cover_*` 指定新坐标。  
+> 封面值（Document Name / History 等）默认从 MD 封面表自动检测；检测不准时用 `--doc-name` / `--doc-assoc` / `--doc-type` / `--doc-loc` / `--history` 手动覆盖。
+
 ### 不使用 .bat，直接运行 Python
 
 Windows 下不想走 `bin\mdhub.bat`，直接用 Python 跑（三种方式任选）——
@@ -107,6 +167,22 @@ python -m mdkit pdf "data\input\my.md"
 
 :: ③ 系统 Python（前提：已 pip install -r requirements.txt）
 python -m mdkit to-md "in.docx" -o data\output\out.md
+```
+
+**指定模板**（Python 方式，与 `bin\mdhub.bat` 完全相同的 CLI 参数）：
+
+```bat
+:: 默认模板（config/mkit.json 的 docx.template）
+python -m mdkit docx "data\input\my.md" -o data\output\my.docx
+
+:: 指定另一个模板（相对路径，自动在 templates/ 下解析）
+python -m mdkit docx "data\input\my.md" -t "my-other-template.docx" -o data\output\my.docx
+
+:: 指定绝对路径
+python -m mdkit docx "data\input\my.md" -t "C:\path\to\template.docx" -o data\output\my.docx
+
+:: 指定模板 + 覆盖封面值
+python -m mdkit docx "data\input\my.md" -t "my-template.docx" --doc-name "文档名" -o data\output\my.docx
 ```
 
 跨平台（Linux/macOS）：`python -m mdkit <子命令> ...`（无构建脚本，需自行安装 Python/Node 依赖）
@@ -145,7 +221,7 @@ mdhub/
 ├─ node/
 │  ├─ package.json      Node 渲染器依赖
 │  └─ render.mjs        md → 独立 HTML（复用 assets/html）
-├─ templates/           docx 企业模板（可替换）
+├─ templates/           docx 企业模板（需含封面表 + 页眉页脚 + 至少一个 Heading1；可替换）
 ├─ assets/
 │  ├─ md2pptx/          md2pptx 后端（python-pptx，内置）
 │  └─ html/            css + vendor + index.html（浏览器预览）
@@ -166,12 +242,14 @@ mdhub/
 
 ## 扩展路线图（对照 GitHub 参考项目）
 
-已落地（2026-11-26）：
+已落地（2026-12-03 更新）：
 - 横切 `--json` / `--quiet` / 批量目录（所有子命令）—— 参考 picoloom / markdownFly
 - 告示 callouts（`docx` `pdf` `html`）—— 参考 picoloom / markdownFly / MD2DOC-Evolution
 - `to-md` 支持 `http(s)://` URL 输入 —— 参考 e2m / percollate
 - `doctor --json` 机器可读探测
 - **docx 内渲染 Mermaid 图 + 代码高亮**（`--mermaid on/off/auto`、`--syntax-highlighting`）—— 参考 `eric861129/MD2DOC-Evolution`
+- **docx 正文起始行前向扫描**（`skip_cover_preamble`）：当 MD 携带封面块（文档标题 H1 / `# Document Information` / 封面表 / TOC 行）时，正确识别整块并跳过，而非旧版回溯扫描遗漏前置 H1
+- **`sanitize` 占位段落补全 `w:lineRule="auto"`**：与上游 md2doc 的 `sanitize_template.py` 对齐，避免 Word 按 1.5 倍行距渲染占位文本
 
 待分步（按优先级）：
 1. **pdf 封面/目录/水印/签名/分页**（pandoc 参数 + Eisvogel/typst）—— 参考 `alnah/picoloom`
@@ -181,14 +259,14 @@ mdhub/
 
 ---
 
-## 已验证（2026-11-25 更新）
+## 已验证（2026-12-03 更新）
 
 | 子命令 | 结果 | 说明 |
 |---|---|---|
-| `docx` | ✅ | 生成企业模板 docx，封面/表格/标题编号正常（15 tables / 19 headings，封面自动检测） |
+| `docx` | ✅ | 生成企业模板 docx，封面/表格/标题编号正常（15 tables / 19 headings，封面自动检测）；**正文起始前向扫描**（覆盖含封面块的 MD，不遗漏前置 H1） |
 | `html` | ✅ | Node 渲染独立 HTML，Mermaid 预渲染为内联 SVG（0 错误），语法高亮生效，7 主题 |
 | `to-md` | ✅ | docx → md 逆向提取（38.7 KB），封面表结构保留 |
-| `sanitize` | ✅ | 模板脱敏（19 标题保留，封面/历史置占位符） |
+| `sanitize` | ✅ | 模板脱敏（19 标题保留，封面/历史置占位符）；占位段落带 `w:lineRule="auto"`，Word 单倍行距渲染 |
 | `multi` | ✅ | docx,html,pdf 全链路一次成功（退出码 0，无 traceback） |
 | `pipe` | ✅ | md→docx 链成功；docx→md→docx 链 step1 成功 |
 | `doctor` | ✅ | **7 项探测全 OK**（pandoc/node/browser/typst/markitdown/docx/lxml） |

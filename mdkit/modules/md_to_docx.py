@@ -107,31 +107,52 @@ def _is_in_md_toc(ln):
 
 
 def detect_body_start(lines):
-    cover_labels = ('document information', 'table of contents')
+    """First body heading: the first '# ' heading whose text is NOT a cover
+    label ('# Document Information' / '# Table of Contents' / '# Table of
+    Contents Page' start the markdown's own cover block, which the template
+    cover already represents). Returns index or None."""
+    cover_labels = ('document information', 'table of contents',
+                    'table of contents page')
     for i, ln in enumerate(lines):
         if not ln.lstrip().startswith('# '):
             continue
-        label = ln.strip().lstrip('#').strip().lower()
+        label = ln.strip().lstrip('#').strip().strip('*').strip().lower()
         if label in cover_labels:
             continue
         return i
     return None
 
 
+def _is_cover_label(ln):
+    """True for a cover-section heading/label, e.g. '# Document Information',
+    '**Document Information**' or '**Table of Contents Page**'."""
+    s = ln.strip().lstrip('#').strip().strip('*').strip().lower()
+    return s in ('document information', 'table of contents',
+                 'table of contents page')
+
+
 def skip_cover_preamble(lines, body_start):
-    i = body_start
-    while i > 0:
-        prev = lines[i - 1]
-        if (prev.strip() == ''
-                or prev.lstrip().startswith('|')
-                or prev.lstrip().startswith('# ')
-                or _is_in_md_toc(prev)):
-            i -= 1
-        else:
-            break
-    while i < len(lines) and lines[i].strip() == '':
-        i += 1
-    return i
+    """Drop the markdown's own cover block before the body.
+
+    The block may start with the document title H1 *above* the cover labels
+    (title, 'Document Information', cover tables, 'Table of Contents Page',
+    MD TOC entries), so walking backwards from the detected body start is not
+    enough. When a cover block is present, scan forward to the first real
+    heading after the last cover artefact; that heading is the body start.
+    Returns the effective index (== body_start when there is no cover block).
+    """
+    has_cover = any(_is_cover_label(ln) for ln in lines) \
+        or any(_is_in_md_toc(ln) for ln in lines)
+    if not has_cover:
+        return body_start
+    last_cover = -1
+    for i, ln in enumerate(lines):
+        s = ln.strip()
+        if _is_cover_label(ln) or _is_in_md_toc(ln) or s.startswith('|'):
+            last_cover = i
+        elif s.startswith('# ') and last_cover >= 0:
+            return i
+    return body_start
 
 
 def detect_cover_meta(lines):
