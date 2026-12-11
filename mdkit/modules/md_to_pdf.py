@@ -20,7 +20,11 @@ from pathlib import Path
 from mdkit import common
 
 # Google-Docs TOC line: [1.](#_heading=1) Title, [3.1](#_heading=4) Title, ...
-_TOC_LINE = re.compile(r'(?m)^[ \t]*\[\d+(?:\.\d+)*\.?\]\(#_heading[^\n]*\n?')
+# TOC entry lines that would produce dangling #link(...) to non-existent labels.
+# Handles both Google/pandoc styles:
+#   - [N.](#_heading=...) Title            (heading-target style)
+#   - - [**N. Title<TAB>page**](#anchor)   (anchor-target style, optional list marker)
+_TOC_LINE = re.compile(r'(?m)^[ \t]*(?:[-*]\s+)?\[\*{0,2}\d[^\]]*\]\(#[^)\s]*\)[^\n]*\n?')
 
 
 def add_subparser(sp):
