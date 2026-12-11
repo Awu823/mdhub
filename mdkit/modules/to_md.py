@@ -146,8 +146,6 @@ def run(args) -> int:
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_text(text, encoding="utf-8")
                 reporter.ok(src, out)
-        except SystemExit as exc:
-            reporter.fail(src, exc)
-        except Exception as exc:
+        except (SystemExit, Exception) as exc:
             reporter.fail(src, exc)
     return reporter.finish()

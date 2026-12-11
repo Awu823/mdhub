@@ -1227,6 +1227,20 @@ def build_config(args, project_root, global_cfg):
     return cfg
 
 
+def _template_has_heading1(template: str) -> bool:
+    """True if the template docx contains at least one Heading1 paragraph.
+
+    The conversion anchors the body merge point on a Heading1, so a template
+    without one must be rejected BEFORE any output is written — otherwise a
+    half-finished .docx copy of the template is left behind.
+    """
+    d = docx.Document(template)
+    return any(
+        ch.tag == qn('w:p') and pstyle_val(ch) == 'Heading1'
+        for ch in d.element.body
+    )
+
+
 def run(args) -> int:
     if not _DEPS_OK:
         print("错误：缺少 python-docx / lxml。请先运行 pip install -r requirements.txt", file=sys.stderr)
@@ -1325,6 +1339,9 @@ def _run_inner(args) -> int:
 
     # 3. merge
     out = cfg['output']
+    if not _template_has_heading1(cfg['template']):
+        print("错误：模板中未找到 Heading1 段落（模板需含至少一个 Heading1；脱敏后的模板请先用 sanitize 重新生成）", file=sys.stderr)
+        return 1
     shutil.copyfile(cfg['template'], out)
     inject_styles(out)
     d = docx.Document(out)

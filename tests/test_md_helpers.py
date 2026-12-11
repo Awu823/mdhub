@@ -131,5 +131,33 @@ class PdfTocStrippingTest(unittest.TestCase):
         self.assertEqual(md_to_pdf._TOC_LINE.sub("", line), "")
 
 
+class TemplateHeading1Test(unittest.TestCase):
+    """A template with no Heading1 must be rejected BEFORE any output is written,
+    so a bad template never leaves a half-finished .docx behind (regression:
+    半成品产物 when the Heading1 check ran after copying the template to out)."""
+
+    def test_no_heading1_template_detected(self):
+        import tempfile
+        import docx
+        from mdkit.modules.md_to_docx import _template_has_heading1
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "tpl.docx"
+            doc = docx.Document()
+            doc.add_paragraph("No heading here")
+            doc.save(str(p))
+            self.assertFalse(_template_has_heading1(str(p)))
+
+    def test_with_heading1_template_detected(self):
+        import tempfile
+        import docx
+        from mdkit.modules.md_to_docx import _template_has_heading1
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "tpl.docx"
+            doc = docx.Document()
+            doc.add_paragraph("1. Purpose", style="Heading 1")
+            doc.save(str(p))
+            self.assertTrue(_template_has_heading1(str(p)))
+
+
 if __name__ == "__main__":
     unittest.main()

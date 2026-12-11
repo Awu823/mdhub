@@ -124,7 +124,15 @@
 
 - **28 条校验（计划原计 26，Phase2 实为 19 行）：26 ✅ / 2 ⚠️ / 0 ❌**
 - **V2.18 已修复**：`md_to_pdf._TOC_LINE` 现同时剥离 `[N.](#_heading=...)` 与 `[**N. Title<TAB>page**](#anchor)`（含可选列表标记）两种 TOC 链接风格，消除 typst `label does not exist` 悬空链接。重跑 `multi --to docx,html,pdf`：`ok_formats=[docx,html,pdf]`、`failed_formats=[]`、退出 0，`TEST1.pdf`（276KB，`%PDF` 头）生成。新增 `PdfTocStrippingTest` 2 例（RED→GREEN），全量单测 24/24。
-- **2 项 ⚠️（环境限制，非工具 bug）**：V2.2 URL 输入被本机自签名证书拦截（SSL 校验失败，工具正确报 `ok:false`）；V2.5 Mermaid 缺 `rsvg-convert`，源码以高亮代码块保留（`w:highlight`=True，`graph TD` 文本在产物中；SVG 嵌入需装 librsvg）。
+- **2 项 ⚠️（环境限制，非工具 bug）**：V2.2 URL——本机自签名证书拦截 SSL，但**工具 `--insecure` 兜底实测有效**（`ok:true`、url.md 612B，README 已文档化）；V2.5 Mermaid 缺 `rsvg-convert`，源码以高亮代码块保留（`w:highlight`=True、`graph TD` 文本在产物中；经查 **winget/choco 均无 librsvg 包**，SVG 嵌入需自行安装）。
 - **顺带发现并修复 `bin\mdhub.bat` 退出码被屏蔽 bug**：原 `endlocal` 后错误码归零，失败也返回 0；已改为 `exit /b %ERRORLEVEL%`（实测 badcmd=2、URL=1、doctor=0）。
 - **2 处计划命令与实现不符（非 bug）**：V2.10 `sanitize` 无 `--json`、V2.19 `pipe` 无 `-o`——已用等效命令验证（sanitize 不带 --json、pipe 不带 -o），并据此修正计划。
-- **待办**：① 提交 `md_to_pdf.py` 修复 + `bin\mdhub.bat` 修复 + `test_md_helpers.py`（新增 PdfTocStrippingTest）+ 本计划回填；② 可选安装 `librsvg`（`winget install`）以启用 Mermaid SVG 嵌入，消除 V2.5 ⚠️。
+
+**遗留项处理（代码审查 4 Minor + 2 环境 ⚠️）：**
+
+- **Minor 1（`MDHUB_DEBUG` 逃生口）**：已不存在——全仓检索无 `MDHUB_DEBUG`/调试逃生口（仅合法 `MDHUB_CALLER_CWD`），**无需改动**。
+- **Minor 2（无 Heading1 留半成品）**：**已修复**。根因：`md_to_docx._run_inner` 在 `shutil.copyfile(template, out)` 之后才检测 Heading1，无 Heading1 时 `return 1` 却已写出模板拷贝（实测 `_nh.docx` 残留 35KB）。新增 `_template_has_heading1()` 守卫，于拷贝**之前**检测并拒绝；重跑无 Heading1 场景：退出 1、干净报错、**无产物残留**（`ARTIFACT_EXISTS=no`）。新增 `TemplateHeading1Test` 2 例（RED→GREEN）。
+- **Minor 3（`except SystemExit` 冗余）**：**已修复**。`to_md.py`/`md_to_pptx.py`/`md_to_pdf.py` 三处 `except SystemExit` 与 `except Exception` 体完全相同（均 `reporter.fail(...)`），已合并为 `except (SystemExit, Exception)`（行为保持：SystemExit 仍被捕获为失败、批处理继续）。复验：multi docx/html/pdf、pptx、to-md 全 ✅。
+- **Minor 4（测试文件未提交）**：已随 d0f7156 提交解决。
+- **V2.5 ⚠️**：环境限制（winget/choco 无 librsvg 包），工具回退行为正确且已文档化；如需 Mermaid SVG 嵌入需自行安装 `rsvg-convert`。
+- **待办（本轮已全部处理）**：Minor 1/2/3 已处理完毕（Minor 1 无需改动），剩余仅 V2.5 环境项（装 rsvg-convert 可消除，需用户自行安装）。

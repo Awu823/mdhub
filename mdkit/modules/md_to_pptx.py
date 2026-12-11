@@ -136,8 +136,6 @@ def run(args) -> int:
         try:
             _convert_one(project_root, str(md_path), str(out_path), args)
             reporter.ok(md_path, out_path)
-        except SystemExit as exc:
-            reporter.fail(md_path, exc)
-        except Exception as exc:
+        except (SystemExit, Exception) as exc:
             reporter.fail(md_path, exc)
     return reporter.finish()

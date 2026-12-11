@@ -126,8 +126,6 @@ def run(args) -> int:
             if not (args.quiet or args.json):
                 print(f"已生成: {out_path} ({engine})")
             reporter.ok(md_path, out_path)
-        except SystemExit as exc:
-            reporter.fail(md_path, exc)
-        except Exception as exc:
+        except (SystemExit, Exception) as exc:
             reporter.fail(md_path, exc)
     return reporter.finish()
