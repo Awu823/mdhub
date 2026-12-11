@@ -1163,7 +1163,7 @@ def _resolve_template(project_root, given):
         candidates.append(project_root / "templates" / "template.docx")
     for c in candidates:
         if c.exists():
-            return c
+            return c.resolve()
     tried = ", ".join(str(c) for c in candidates) if candidates else "(none)"
     raise SystemExit(f"错误：template not found。已尝试：{tried}")
 
@@ -1231,6 +1231,16 @@ def run(args) -> int:
     if not _DEPS_OK:
         print("错误：缺少 python-docx / lxml。请先运行 pip install -r requirements.txt", file=sys.stderr)
         return 1
+    try:
+        return _run_inner(args)
+    except SystemExit:
+        raise  # 保留控制流退出（缺模板/正文起始），其报错信息不变
+    except Exception as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 1
+
+
+def _run_inner(args) -> int:
     project_root = Path(args._project_root)
     global_cfg = common.load_config(project_root)
     cfg = build_config(args, project_root, global_cfg)
@@ -1255,7 +1265,8 @@ def run(args) -> int:
         cfg['output'] = str(out_dir / (md_path.stem + '.docx'))
 
     # Auto-detect cover metadata that was not supplied / configured.
-    lines = open(cfg['md'], encoding='utf-8').read().splitlines()
+    raw_md = open(cfg['md'], encoding='utf-8').read()
+    lines = raw_md.splitlines()
     doc_name, doc_assoc, doc_type, doc_loc, history = detect_cover_meta(lines)
     cfg['doc_name'] = cfg.get('doc_name') or doc_name
     cfg['doc_assoc'] = cfg.get('doc_assoc') or doc_assoc
@@ -1270,7 +1281,7 @@ def run(args) -> int:
     content = workdir / '_content.docx'
 
     # 1. prepare body
-    lines = open(cfg['md'], encoding='utf-8').read().splitlines(keepends=True)
+    lines = raw_md.splitlines(keepends=True)
     body_start = cfg.get('body_start')
     if body_start is None:
         body_start = detect_body_start(lines)
@@ -1304,7 +1315,11 @@ def run(args) -> int:
                   '--reference-doc=' + cfg['template'], '-o', str(content),
                   '--syntax-highlighting=' + args.syntax_highlighting]
     # 相对图片路径（Mermaid SVG）相对于 workdir 解析。
-    subprocess.run(pandoc_cmd, check=True, cwd=str(workdir))
+    try:
+        subprocess.run(pandoc_cmd, check=True, cwd=str(workdir))
+    except subprocess.CalledProcessError as exc:
+        print(f"错误：pandoc 转换失败：{exc}", file=sys.stderr)
+        return 1
     if not quiet:
         print(f'pandoc done -> {content}')
 
@@ -1326,7 +1341,9 @@ def run(args) -> int:
         if ch.tag == qn('w:p') and pstyle_val(ch) == 'Heading1':
             start = i
             break
-    assert start is not None, 'first Heading1 not found in template'
+    if start is None:
+        print("错误：模板中未找到 Heading1 段落（模板需含至少一个 Heading1；脱敏后的模板请先用 sanitize 重新生成）", file=sys.stderr)
+        return 1
     for ch in list(body_el)[start:]:
         if ch is not sectPr:
             body_el.remove(ch)
@@ -1372,7 +1389,6 @@ def run(args) -> int:
         if not quiet:
             print('cleaned temp files')
     if args.json:
-        import json as _json
-        print(_json.dumps({"ok": True, "results": [{"file": str(md_path), "ok": True,
-                                                    "output": out}]}, ensure_ascii=False))
+        print(json.dumps({"ok": True, "results": [{"file": str(md_path), "ok": True,
+                                                   "output": out}]}, ensure_ascii=False))
     return 0

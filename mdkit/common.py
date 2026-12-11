@@ -167,6 +167,14 @@ def make_subargs(project_root, *, md=None, output=None, input_path=None, **overr
         # docx rendering
         mermaid="auto",
         syntax_highlighting="default",
+        # docx TOC / page write-back (CLI defaults; composed runs behave like direct ones)
+        toc="auto",
+        write_pages="off",
+        # pptx Marp backend
+        browser="chrome",
+        browser_timeout=90,
+        # to-md URL fetch
+        insecure=False,
     )
     for k, v in overrides.items():
         setattr(ns, k, v)
